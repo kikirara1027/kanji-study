@@ -6,5 +6,27 @@ const key='yamato-v1',today=()=>new Date().toLocaleDateString('sv-SE');let db;tr
 function vision(){let n=0,begin=Date.now(),kind=Math.floor(Math.random()*2);app.innerHTML=`<button onclick="home()">もどる</button><h2>${kind?'1から順番に数字をタップ':'星を見つけてタップ'}</h2><p>むりをせず、目がつかれたら やすもう。</p><div id="field"></div><p id="vcount"></p>`;let field=document.querySelector('#field');function finish(){day.tasks[0]={done:true,end:Date.now(),ms:Date.now()-begin,taps:n};save();home()}function stars(){field.innerHTML='';let b=document.createElement('button');b.className='star';b.textContent='★';b.style.left=Math.random()*75+'%';b.style.top=Math.random()*75+'%';b.onclick=()=>{n++;if(n===20)finish();else stars()};field.append(b);document.querySelector('#vcount').textContent=n+'/20'}function numbers(){field.innerHTML='';field.style.display='grid';field.style.gridTemplateColumns='repeat(4,1fr)';field.style.gap='8px';shuffle(Array.from({length:12},(_,i)=>i+1)).forEach(v=>{let b=document.createElement('button');b.textContent=v;b.onclick=()=>{if(v===n%12+1){b.disabled=true;n++;if(n===24)finish();else if(n===12)numbers()}};field.append(b)})}kind?numbers():stars()}
 function summary(d,date){return date+'　'+d.tasks.filter(t=>t?.done).length+'/4 完了\n'+d.tasks.map((t,i)=>names[i]+': '+(!t?'未実施':i===0?(t.done?'完了':'途中'):t.answers.filter(a=>a.ok).length+'/'+t.q.length+' 正解（'+t.answers.length+'問解答）')).join('\n')+'\n間違えた言葉：'+d.tasks.flatMap(t=>t?.answers??[]).filter(a=>!a.ok).map(a=>a.w).join('、')+'\n開始：'+(d.start?new Date(d.start).toLocaleTimeString('ja-JP'):'未開始')+'\n終了：'+(d.tasks.every(t=>t?.done)?new Date(Math.max(...d.tasks.map(t=>t.end))).toLocaleTimeString('ja-JP'):'未完了')}
 function report(){app.innerHTML='<button onclick="home()">もどる</button><h1>学習記録</h1><button class="wide" onclick="share()">今日の結果を共有する</button>'+Object.keys(db.days).sort().reverse().map(d=>'<section style="white-space:pre-wrap">'+summary(db.days[d],d)+'</section>').join('')+'<section>苦手な漢字：'+Object.keys(db.weak).join('、')+'</section>'}async function share(){let text=summary(day,today());if(navigator.share){try{await navigator.share({text})}catch{}}else{prompt('結果をコピーして送信してください',text)}}home();
+async function share() {
+  let secret = localStorage.getItem("morningSecret");
+  if (!secret) {
+    secret = prompt("お母さんが合言葉を入力してください");
+    if (!secret) return;
+    localStorage.setItem("morningSecret", secret);
+  }
+  const url = "https://script.google.com/macros/s/AKfycbxUOpz-QUvekbOJSntqL0IN0I0N9ICF_Us1WRpmDM3drtGHzS3uGBGtlZFESakdjj8pyw/exec";
+  try {
+    await fetch(url, {
+      method: "POST",
+      mode: "no-cors",
+      body: new URLSearchParams({
+        secret: secret,
+        result: summary(day, today())
+      })
+    });
+    alert("送信リクエストを送りました！");
+  } catch (e) {
+    alert("通信エラー。もう一度試してね。");
+  }
+}
 </script></html>
 
