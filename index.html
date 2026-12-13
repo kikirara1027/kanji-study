@@ -28,5 +28,89 @@ async function share() {
     alert("通信エラー。もう一度試してね。");
   }
 }
+
+const monsters = [
+  ['🔥','炎','🐣','🐲','🐉'],
+  ['💧','水','🐟','🐠','🐬'],
+  ['⚡','雷','🐱','🐯','🦁'],
+  ['🌿','草','🐛','🦎','🦖'],
+  ['🌪️','風','🐤','🐦','🦅'],
+  ['❄️','氷','🐶','🦊','🐺'],
+  ['✨','光','🐴','🦌','🦄'],
+  ['🌙','闇','🐭','🦉','🦇']
+];
+
+db.pet ??= {
+  count: 0,
+  days: [],
+  book: [],
+  order: shuffle(monsters.map((m,i)=>i))
+};
+
+function growPet(){
+  const p = db.pet;
+  if(day.tasks.every(t=>t?.done)
+    && !p.days.includes(today())){
+    p.days.push(today());
+    p.count++;
+    if(p.count >= 14){
+      p.book.push(p.order[0]);
+      p.order.push(p.order.shift());
+      p.count = 0;
+    }
+    save();
+    return true;
+  }
+  return false;
+}
+
+function petPanel(grew){
+  const p = db.pet;
+  const m = monsters[p.order[0]];
+  const n = p.count;
+  const face = n < 3 ? '🥚' :
+    n < 7 ? m[2] : m[3];
+  const goal = n < 3 ? 3 :
+    n < 7 ? 7 : 14;
+  const msg = n < 3 ? 'たまごを そだてよう！' :
+    n < 7 ? 'うまれたよ！' :
+    'さいしゅう しんかを めざそう！';
+
+  return `<section style="text-align:center;background:linear-gradient(135deg,#fff5ce,#e0f5ff)">
+  <h2>🌟 モンスターいくせい</h2>
+  <div style="font-size:100px">${face}</div>
+  <h2>${msg}</h2>
+  <progress value="${n}" max="14"></progress>
+  <p>${n}/14 日 クリア</p>
+  <p>つぎの へんしんまで あと ${goal-n} 日</p>
+  ${grew ? '<h2>🎉 きょうも せいちょうしたよ！</h2>' : ''}
+  ${grew && n===0 ? '<h2>🏆 さいしゅうしんか！ あたらしい たまごを ゲット！</h2>' : ''}
+  <button class="wide" onclick="monsterBook()">📖 モンスターずかん ${new Set(p.book).size}/8</button>
+  </section>`;
+}
+
+function monsterBook(){
+  app.innerHTML = '<button onclick="home()">もどる</button><h1>📖 モンスターずかん</h1><div class="grid">' +
+  monsters.map((m,i)=>{
+    const found = db.pet.book.includes(i);
+    return `<section style="text-align:center">
+    <div style="font-size:65px">${found?m[4]:'❓'}</div>
+    <h2>${found?m[0]+m[1]:'？？？'}</h2>
+    <p>${found?'ゲット！':'まだ みつかっていないよ'}</p>
+    </section>`;
+  }).join('')+'</div>';
+}
+
+const originalHome = home;
+home = function(){
+  originalHome();
+  const grew = growPet();
+  app.querySelector('h1').insertAdjacentHTML(
+    'afterend',petPanel(grew)
+  );
+};
+home();
+
+  
 </script></html>
 
