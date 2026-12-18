@@ -148,6 +148,19 @@ const style=document.createElement('style');style.textContent=`@keyframes petWig
 .pet-track{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;max-width:530px;margin:12px auto 4px}
 .pet-tick{height:14px;border:1px solid #c1cfd7;border-radius:6px;background:#fff9}.pet-tick.filled{background:var(--track-color,#4a9a8a);border-color:transparent}.pet-tick.milestone{outline:2px solid #b49a5b;outline-offset:1px}
 @media(prefers-reduced-motion:reduce){.petmotion,.petjump{animation:none}}
+
+.pet-types{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:720px;margin:12px auto}
+.pet-type{background:#fff;border:2px solid var(--type-color);border-radius:14px;padding:8px 4px;min-width:0;text-align:center;color:#263b4f}
+.pet-type .type-icon{font-size:clamp(24px,4.5vw,42px);line-height:1.2}
+.pet-type .type-name{font-size:clamp(16px,2.8vw,24px);font-weight:bold;line-height:1.3}
+.pet-type .type-status{font-size:clamp(12px,2.1vw,18px);font-weight:bold;display:block;margin-top:3px}
+.pet-type.owned{background:var(--type-bg);box-shadow:0 2px 6px #27485a15}
+.pet-type.growing{outline:2px solid #e5a33b;outline-offset:1px}
+.pet-type.unknown .type-status{color:#627383}
+.pet-types.expanded .type-icon{font-size:clamp(34px,6vw,65px)}
+.pet-types.expanded .type-creature{font-size:clamp(38px,8vw,88px);line-height:1.2;margin:5px 0;min-height:1.2em}
+.pet-types.expanded .pet-type{padding:12px 5px}
+@media(max-width:460px){.pet-types{gap:5px}.pet-type{border-radius:10px;padding:6px 1px}.pet-type .type-status{font-size:11px}}
 `;document.head.append(style);
 let sending=false;
 function completed(){return isY?day.tasks.every(t=>t?.done):done.length===5}
@@ -155,7 +168,15 @@ function reportText(){return who+'の朝ミッション完了\n'+(isY?summary(da
 async function sendMail(force=false){if(!completed()||sending)return;const d=dateNow(),sent=read(mk,{});if(sent[d]&&!force)return;const secret=localStorage.getItem('morningSecret');if(!secret)return;sending=true;try{await fetch(url,{method:'POST',mode:'no-cors',body:new URLSearchParams({secret,result:reportText()})});sent[d]=true;write(mk,sent)}catch(e){console.warn('mail request failed',e)}finally{sending=false;const el=document.getElementById('petmailstatus');if(el)el.textContent=mailStatus()}}
 function mailStatus(){return !localStorage.getItem('morningSecret')?'メール：初回設定が必要':read(mk,{})[dateNow()]?'メール：送信リクエスト済み（受信は未確認）':'メール：全クリア後に自動送信'}
 function setup(){const s=prompt('お母さん：以前設定した合言葉を入力');if(s){localStorage.setItem('morningSecret',s);sendMail();home()}}
-function book(){app.innerHTML='';const back=document.createElement('button');back.textContent='もどる';back.onclick=home;app.append(back);const b=document.createElement('section');b.className='petbox';b.innerHTML='<h2>モンスターずかん '+new Set(pet.book).size+'/8</h2><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px">'+types.map((t,i)=>'<div style="background:white;border-radius:12px;padding:12px;font-size:24px">'+(pet.book.includes(i)?t[3]+' '+t[0]:'❓')+'</div>').join('')+'</div>';app.append(b)}
+const typeLabels=['ほのお','みず','かみなり','くさ','かぜ','こおり','ひかり','やみ'];
+const typeIcons=['🔥','💧','⚡','🌿','🌪️','❄️','✨','🌙'];
+const typeColors=['#e88b59','#65b4e0','#e5bb44','#81ba78','#7ebcc2','#9eb5df','#d8b760','#ad96d2'];
+function collection(expanded=false){
+return '<div class="pet-types'+(expanded?' expanded':'')+'">'+types.map((t,i)=>{
+const owned=pet.book.includes(i),growing=!owned&&pet.count>=3&&pet.order[0]===i;
+return '<div class="pet-type '+(owned?'owned':growing?'growing':'unknown')+'" style="--type-color:'+typeColors[i]+';--type-bg:'+typeColors[i]+'33"><div class="type-icon">'+typeIcons[i]+'</div><div class="type-name">'+typeLabels[i]+'</div>'+(expanded?'<div class="type-creature">'+(owned?t[3]:growing?(pet.count>=7?t[2]:t[1]):'❔')+'</div>':'')+'<span class="type-status">'+(owned?'✅ ゲット！':growing?'そだて中':'まだ ひみつ')+'</span></div>'
+}).join('')+'</div>'}
+function book(){app.innerHTML='';const back=document.createElement('button');back.textContent='もどる';back.onclick=home;app.append(back);const b=document.createElement('section');b.className='petbox';b.innerHTML='<h2>モンスターずかん '+new Set(pet.book).size+'/8</h2>'+collection(true)+(new Set(pet.book).size===8?'<h2>🏆 8しゅるい ぜんぶ ゲット！</h2>':'<p>つぎは どの モンスターに あえるかな？</p>');app.append(b)}
 const base=home;home=function(){base();const full=completed(),grew=full&&advance(dateNow());if(grew)write(pk,pet);if(isY){const old=app.querySelectorAll('section');for(const s of old){if(s.textContent.includes('モンスターいくせい'))s.remove()}}else{app.querySelector('.big')?.remove();for(const p of app.querySelectorAll('p'))if(p.textContent.includes('ぼうけんした ひ'))p.remove()}
 const n=pet.count,t=types[pet.order[0]],goal=n<3?3:n<7?7:14,finishedToday=n===0&&pet.days.includes(dateNow())&&pet.book.length>0;
 const hues=['#ef9c64','#83cce9','#f1c84f','#91c98a','#a4dfe6','#a1bceb','#e7c976','#b2a0e5'],typeIndex=finishedToday?pet.book[pet.book.length-1]:pet.order[0],color=hues[typeIndex];
@@ -166,7 +187,7 @@ const points=[[17,24],[82,19],[10,63],[87,67],[32,8],[69,7],[27,87],[74,87]],spa
 const sparks=points.slice(0,sparkCount).map(([x,y],i)=>'<span style="left:'+x+'%;top:'+y+'%;--twist:'+(i%2?15:-12)+'deg">'+(i%3===0?'✨':'✦')+'</span>').join('');
 const creature=finishedToday?'<span class="pet-grown">'+face+'</span><span class="pet-new-egg">🥚</span>':n<3?'<span class="pet-shell '+(n===2?'cracked':'')+'">'+(n>0?'<span class="egg-split"></span>':'')+(n===2?'<span class="egg-branch"></span><span class="egg-branch2"></span>':'')+'</span>':'<span class="pet-grown">'+face+'</span>';
 const progressN=finishedToday?14:n;
-const box=document.createElement('section');box.className='petbox';box.innerHTML=`<h2>モンスターいくせい</h2><div class="pet-stage ${n>=3||finishedToday?'has-aura':''}" style="--egg-color:${n===2?color:'#e5c39c'};--aura:${color};--glow:${finishedToday?1:Math.min(.9,.25+n*.05)};--pet-size:${size}px"><div class="pet-sparkles" aria-hidden="true">${sparks}</div><div class="petegg petmotion" role="button" tabindex="0" aria-label="モンスターをタッチ">${creature}</div></div><p class="pet-growth-msg">${finishedToday?'🏆 さいしゅうしんか！ あたらしい たまごを ゲット！':growthMessages[n]}</p><h2>${full?'🎉 きょうも ぜんぶクリア！':'きょうも そだてよう！'}</h2><div class="pet-track" style="--track-color:${color}" aria-label="${progressN}/14 にち クリア">${Array.from({length:14},(_,i)=>'<span class="pet-tick '+(i<progressN?'filled ':'')+([2,6,13].includes(i)?'milestone':'')+'"></span>').join('')}</div><p>${finishedToday?'14/14 にち クリア！ あたらしい たまご 0/14':n+'/14 にち ・ つぎまで あと '+(goal-n)+' にち'}</p><button class="petbook">📖 ずかん ${new Set(pet.book).size}/8</button><details><summary>おうちの人：メール設定</summary><p id="petmailstatus">${mailStatus()}</p><button class="petsetup">合言葉を設定</button><button class="petretry">今日のメールを再送</button></details>`;app.querySelector('h1').after(box);const e=box.querySelector('.petegg');e.onclick=()=>{e.classList.remove('petmotion','petjump');void e.offsetWidth;e.classList.add('petjump');setTimeout(()=>{e.classList.remove('petjump');e.classList.add('petmotion')},1500)};e.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' ')e.click()};box.querySelector('.petbook').onclick=book;box.querySelector('.petsetup').onclick=setup;box.querySelector('.petretry').onclick=()=>{if(confirm('重複して届く可能性があります。再送しますか？'))sendMail(true)};if(full)sendMail()};home();
+const box=document.createElement('section');box.className='petbox';box.innerHTML=`<h2>モンスターいくせい</h2><div class="pet-stage ${n>=3||finishedToday?'has-aura':''}" style="--egg-color:${n===2?color:'#e5c39c'};--aura:${color};--glow:${finishedToday?1:Math.min(.9,.25+n*.05)};--pet-size:${size}px"><div class="pet-sparkles" aria-hidden="true">${sparks}</div><div class="petegg petmotion" role="button" tabindex="0" aria-label="モンスターをタッチ">${creature}</div></div><p class="pet-growth-msg">${finishedToday?'🏆 さいしゅうしんか！ あたらしい たまごを ゲット！':growthMessages[n]}</p><h2>${full?'🎉 きょうも ぜんぶクリア！':'きょうも そだてよう！'}</h2><div class="pet-track" style="--track-color:${color}" aria-label="${progressN}/14 にち クリア">${Array.from({length:14},(_,i)=>'<span class="pet-tick '+(i<progressN?'filled ':'')+([2,6,13].includes(i)?'milestone':'')+'"></span>').join('')}</div><p>${finishedToday?'14/14 にち クリア！ あたらしい たまご 0/14':n+'/14 にち ・ つぎまで あと '+(goal-n)+' にち'}</p><h2>8しゅるいの モンスター</h2>${collection()}<button class="petbook">📖 ずかん ${new Set(pet.book).size}/8</button><details><summary>おうちの人：メール設定</summary><p id="petmailstatus">${mailStatus()}</p><button class="petsetup">合言葉を設定</button><button class="petretry">今日のメールを再送</button></details>`;app.querySelector('h1').after(box);const e=box.querySelector('.petegg');e.onclick=()=>{e.classList.remove('petmotion','petjump');void e.offsetWidth;e.classList.add('petjump');setTimeout(()=>{e.classList.remove('petjump');e.classList.add('petmotion')},1500)};e.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' ')e.click()};box.querySelector('.petbook').onclick=book;box.querySelector('.petsetup').onclick=setup;box.querySelector('.petretry').onclick=()=>{if(confirm('重複して届く可能性があります。再送しますか？'))sendMail(true)};if(full)sendMail()};home();
 })();
 
   
