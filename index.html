@@ -59,7 +59,7 @@ db.pet ??= {
   count: 0,
   days: [],
   book: [],
-  order: shuffle(monsters.map((m,i)=>i))
+  order: [4,1,2,0,3,5,6,7]
 };
 
 function growPet(){
@@ -134,7 +134,19 @@ const write=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 const types=[['炎','🐣','🐲','🐉'],['水','🐟','🐠','🐬'],['雷','🐱','🐯','🦁'],['草','🐛','🦎','🦖'],['風','🐤','🐦','🦅'],['氷','🐶','🦊','🐺'],['光','🐴','🦌','🦄'],['闇','🐭','🦉','🦇']];
 const pk='morning-pet-v3-'+who, mk='morning-mail-v3-'+who;
 
-let pet=read(pk,null);if(!pet){pet=isY&&db.pet?JSON.parse(JSON.stringify(db.pet)):{count:0,days:[],book:[],order:types.map((_,i)=>i).sort(()=>Math.random()-.5)}}
+// Stable order even when the browser discards local storage between launches.
+// Preserve any already saved valid monster order and all growth records.
+const fixedMonsterOrder=[4,1,2,0,3,5,6,7];
+function validMonsterOrder(value){return Array.isArray(value)&&value.length===types.length&&new Set(value).size===types.length&&value.every(n=>Number.isInteger(n)&&n>=0&&n<types.length)}
+function initialMonsterOrder(book){
+ const last=Array.isArray(book)&&book.length?book[book.length-1]:null;
+ const at=fixedMonsterOrder.indexOf(last);
+ if(at<0)return [...fixedMonsterOrder];
+ return [...fixedMonsterOrder.slice(at+1),...fixedMonsterOrder.slice(0,at+1)];
+}
+let pet=read(pk,null);
+if(!pet){pet=isY&&db.pet?JSON.parse(JSON.stringify(db.pet)):{count:0,days:[],book:[],order:initialMonsterOrder([])}}
+if(!validMonsterOrder(pet.order))pet.order=initialMonsterOrder(pet.book);
 function normalizeGrowthDay(value){
  if(typeof value!=='string')return null;
  let m=value.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/),y,mo,d;
