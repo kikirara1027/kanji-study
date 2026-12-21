@@ -165,11 +165,21 @@ function historyDays(){
 function reconcileGrowth(){
  const known=historyDays(),before=growthTotal();
  pet.days=known;
- while(growthTotal()<known.length)growOne();
+ while(growthTotal()<known.length+(pet.encouragement20261222?.points||0))growOne();
  write(pk,pet);
  return growthTotal()>before;
 }
 function advance(d){d=normalizeGrowthDay(d);if(!d||pet.days.includes(d))return false;pet.days.push(d);pet.days.sort();growOne();return true}
+// 2026-12-22: parent-requested one-time encouragement. Learning records remain unchanged.
+function applyEncouragement(full){
+ const d=normalizeGrowthDay(dateNow());
+ if(!d||d<'2026-12-22'||pet.encouragement20261222)return;
+ const alreadyFinished=full&&pet.count===0&&pet.book.length>0&&pet.days.includes(d);
+ const points=alreadyFinished?0:Math.max(0,(full?14:13)-pet.count);
+ pet.encouragement20261222={appliedOn:d,points,bookBefore:pet.book.length};
+ for(let j=0;j<points;j++)growOne();
+ write(pk,pet);
+}
 function restoreGrowthDates(){
  const todayKey=normalizeGrowthDay(dateNow());
  const s=prompt('おうちの人へ：実際に全部クリアしたのに記録がない日を入力してください。例：2026-12-18, 2026-12-19');
@@ -255,28 +265,28 @@ function growthRoadmap(n,finishedToday){
  const stops=[[0,'🥚','スタート'],[1,'🥚','ちいさな ひび'],[2,'🥚','おおきな ひび'],[3,'🐣','うまれる'],[7,'✨','しんか'],[14,'🏆','さいしゅう しんか']];
  const value=finishedToday?14:n;
  const reachedStops=stops.filter(s=>s[0]<=value),last=reachedStops[reachedStops.length-1][0];
- const next=finishedToday?'つぎは あたらしい たまご！':n<3?'🐣 うまれるまで あと '+(3-n)+' にち':n<7?'✨ しんかまで あと '+(7-n)+' にち':'🏆 さいしゅうしんかまで あと '+(14-n)+' にち';
- return '<div class="pet-roadmap"><h3>たまごの せいちょうマップ</h3><p class="road-next">'+next+'</p><p class="road-day">いま '+value+' / 14 にち クリア</p><div class="road-grid">'+stops.map(([d,icon,label])=>{
+ const next=finishedToday?'つぎは あたらしい たまご！':n===13?'🎁 きょうの ミッションで 1ぴき ゲット！':n<3?'🐣 うまれるまで あと '+(3-n)+' にち':n<7?'✨ しんかまで あと '+(7-n)+' にち':'🏆 さいしゅうしんかまで あと '+(14-n)+' にち';
+ return '<div class="pet-roadmap"><h3>たまごの せいちょうマップ</h3><p class="road-next">'+next+'</p><p class="road-day">せいちょう '+value+' / 14</p><div class="road-grid">'+stops.map(([d,icon,label])=>{
  const current=d===last,reached=d<=value;
  return '<div class="road-stop '+(current?'current':reached?'reached':'')+'"><span class="road-icon">'+icon+(d===1?'✦':d===2?'✦✦':'')+'</span><span class="road-day">'+(d===0?'0 にち':d+' にちめ')+'</span><span class="road-label">'+label+'</span><span class="road-state">'+(current?'📍 いま ここ':reached?'✓ クリア':'あと '+(d-value)+' にち')+'</span></div>';
- }).join('')+'</div><p class="road-note">1にちの ミッションを ぜんぶ クリアすると、1つ すすむよ！</p></div>';
+ }).join('')+'</div><p class="road-note">1にちの ミッションを ぜんぶ クリアすると、1つ すすむよ！'+(pet.encouragement20261222?.points>0&&pet.encouragement20261222.appliedOn===normalizeGrowthDay(dateNow())?' まいにち がんばった ごほうびだよ！':'')+'</p></div>';
 }
 function dailyStars(){
  const flags=isY?names.map((_,i)=>!!day.tasks[i]?.done):names.map((_,i)=>done.includes(i));
  return '<div class="daily-stars"><span>きょうの クリア '+flags.filter(Boolean).length+'/'+flags.length+'</span><span aria-label="'+flags.filter(Boolean).length+'こ クリア">'+flags.map(f=>'<span class="daily-star '+(f?'earned':'')+'" aria-hidden="true">'+(f?'⭐':'☆')+'</span>').join(' ')+'</span></div>';
 }
 
-const base=home;home=function(){base();const full=completed(),grew=full&&advance(dateNow());reconcileGrowth();if(isY){const old=app.querySelectorAll('section');for(const s of old){if(s.textContent.includes('モンスターいくせい'))s.remove()}}else{app.querySelector('.big')?.remove();for(const p of app.querySelectorAll('p'))if(p.textContent.includes('ぼうけんした ひ'))p.remove()}
+const base=home;home=function(){base();const full=completed(),grew=full&&advance(dateNow());reconcileGrowth();applyEncouragement(full);if(isY){const old=app.querySelectorAll('section');for(const s of old){if(s.textContent.includes('モンスターいくせい'))s.remove()}}else{app.querySelector('.big')?.remove();for(const p of app.querySelectorAll('p'))if(p.textContent.includes('ぼうけんした ひ'))p.remove()}
 const n=pet.count,t=types[pet.order[0]],goal=n<3?3:n<7?7:14,finishedToday=n===0&&pet.days.includes(normalizeGrowthDay(dateNow()))&&pet.book.length>0;
 const hues=['#ef9c64','#83cce9','#f1c84f','#91c98a','#a4dfe6','#a1bceb','#e7c976','#b2a0e5'],typeIndex=finishedToday?pet.book[pet.book.length-1]:pet.order[0],color=hues[typeIndex];
-const growthMessages=['たまごから スタート！','ちいさな ひびが はいったよ！','ひびが ぐんと おおきくなった！','うまれたよ！','すこし おおきくなったよ！','きのうより げんきいっぱい！','もうすぐ しんかしそう！','やった！ しんかしたよ！','からだが おおきくなったよ！','ひかりが つよくなったよ！','パワーアップしたよ！','どんどん たくましくなった！','さいしゅうしんかまで あとすこし！','あしたの ミッションで さいしゅうしんか！'];
+const growthMessages=['たまごから スタート！','ちいさな ひびが はいったよ！','ひびが ぐんと おおきくなった！','うまれたよ！','すこし おおきくなったよ！','きのうより げんきいっぱい！','もうすぐ しんかしそう！','やった！ しんかしたよ！','からだが おおきくなったよ！','ひかりが つよくなったよ！','パワーアップしたよ！','どんどん たくましくなった！','さいしゅうしんかまで あとすこし！','つぎの ミッションで さいしゅうしんか！'];
 const face=finishedToday?types[typeIndex][3]:n<7?t[1]:t[2];
 const size=finishedToday?190:n<7?78+(n-3)*15:128+(n-7)*9;
 const points=[[17,24],[82,19],[10,63],[87,67],[32,8],[69,7],[27,87],[74,87]],sparkCount=finishedToday?8:n<3?0:n<7?n-2:Math.min(8,n-5);
 const sparks=points.slice(0,sparkCount).map(([x,y],i)=>'<span style="left:'+x+'%;top:'+y+'%;--twist:'+(i%2?15:-12)+'deg">'+(i%3===0?'✨':'✦')+'</span>').join('');
 const creature=finishedToday?'<span class="pet-grown">'+face+'</span><span class="pet-new-egg">🥚</span>':n<3?'<span class="pet-shell '+(n===2?'cracked':'')+'">'+(n>0?'<span class="egg-split"></span>':'')+(n===2?'<span class="egg-branch"></span><span class="egg-branch2"></span>':'')+'</span>':'<span class="pet-grown">'+face+'</span>';
 const progressN=finishedToday?14:n;
-const box=document.createElement('section');box.className='petbox';box.innerHTML=`<h2>モンスターいくせい</h2>${growthRoadmap(n,finishedToday)}<div class="pet-stage ${n>=3||finishedToday?'has-aura':''}" style="--egg-color:${n===2?color:'#e5c39c'};--aura:${color};--glow:${finishedToday?1:Math.min(.9,.25+n*.05)};--pet-size:${size}px"><div class="pet-sparkles" aria-hidden="true">${sparks}</div><div class="petegg petmotion" role="button" tabindex="0" aria-label="モンスターをタッチ">${creature}</div></div><p class="pet-growth-msg">${finishedToday?'🏆 さいしゅうしんか！ あたらしい たまごを ゲット！':growthMessages[n]}</p><h2>${full?'🎉 きょうも ぜんぶクリア！':'きょうも そだてよう！'}</h2><div class="pet-track" style="--track-color:${color}" aria-label="${progressN}/14 にち クリア">${Array.from({length:14},(_,i)=>'<span class="pet-tick '+(i<progressN?'filled ':'')+([2,6,13].includes(i)?'milestone':'')+'"></span>').join('')}</div><p>${finishedToday?'14/14 にち クリア！ あたらしい たまご 0/14':n+'/14 にち ・ つぎまで あと '+(goal-n)+' にち'}</p><h2>8しゅるいの モンスター</h2>${collection()}<button class="petbook">📖 ずかん ${new Set(pet.book).size}/8</button><details><summary>おうちの人：成長記録の確認・復元</summary><p>ぜんぶクリアした記録：累計 ${growthTotal()} 日</p><p>記録された日：${pet.days.length?pet.days.join('、'):'この端末に記録が見つかりません'}</p><button class="petrestore">記録にない全クリア日を追加</button></details><details><summary>おうちの人：メール設定</summary><p id="petmailstatus">${mailStatus()}</p><button class="petsetup">合言葉を設定</button><button class="petretry">今日のメールを再送</button></details>`;app.querySelector('h1').insertAdjacentHTML('afterend',dailyStars());app.querySelector('.daily-stars').after(box);const e=box.querySelector('.petegg');e.onclick=()=>{e.classList.remove('petmotion','petjump');void e.offsetWidth;e.classList.add('petjump');setTimeout(()=>{e.classList.remove('petjump');e.classList.add('petmotion')},1500)};e.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' ')e.click()};box.querySelector('.petbook').onclick=book;box.querySelector('.petrestore').onclick=restoreGrowthDates;box.querySelector('.petsetup').onclick=setup;box.querySelector('.petretry').onclick=()=>{if(confirm('重複して届く可能性があります。再送しますか？'))sendMail(true)};if(full)sendMail()};home();
+const box=document.createElement('section');box.className='petbox';box.innerHTML=`<h2>モンスターいくせい</h2>${growthRoadmap(n,finishedToday)}<div class="pet-stage ${n>=3||finishedToday?'has-aura':''}" style="--egg-color:${n===2?color:'#e5c39c'};--aura:${color};--glow:${finishedToday?1:Math.min(.9,.25+n*.05)};--pet-size:${size}px"><div class="pet-sparkles" aria-hidden="true">${sparks}</div><div class="petegg petmotion" role="button" tabindex="0" aria-label="モンスターをタッチ">${creature}</div></div><p class="pet-growth-msg">${finishedToday?'🏆 さいしゅうしんか！ あたらしい たまごを ゲット！':growthMessages[n]}</p><h2>${full?'🎉 きょうも ぜんぶクリア！':'きょうも そだてよう！'}</h2><div class="pet-track" style="--track-color:${color}" aria-label="${progressN}/14 にち クリア">${Array.from({length:14},(_,i)=>'<span class="pet-tick '+(i<progressN?'filled ':'')+([2,6,13].includes(i)?'milestone':'')+'"></span>').join('')}</div><p>${finishedToday?'14/14 せいちょう！ あたらしい たまご 0/14':n+'/14 せいちょう ・ つぎまで あと '+(goal-n)+' にち'}</p><h2>8しゅるいの モンスター</h2>${collection()}<button class="petbook">📖 ずかん ${new Set(pet.book).size}/8</button><details><summary>おうちの人：成長記録の確認・復元</summary><p>日付が確認できた全クリア記録：${pet.days.length} 日</p><p>成長ポイント：${growthTotal()}（うち今回の応援ボーナス ${pet.encouragement20261222?.points||0}）</p><p>記録された日：${pet.days.length?pet.days.join('、'):'この端末に記録が見つかりません'}</p><button class="petrestore">記録にない全クリア日を追加</button></details><details><summary>おうちの人：メール設定</summary><p id="petmailstatus">${mailStatus()}</p><button class="petsetup">合言葉を設定</button><button class="petretry">今日のメールを再送</button></details>`;app.querySelector('h1').insertAdjacentHTML('afterend',dailyStars());app.querySelector('.daily-stars').after(box);const e=box.querySelector('.petegg');e.onclick=()=>{e.classList.remove('petmotion','petjump');void e.offsetWidth;e.classList.add('petjump');setTimeout(()=>{e.classList.remove('petjump');e.classList.add('petmotion')},1500)};e.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' ')e.click()};box.querySelector('.petbook').onclick=book;box.querySelector('.petrestore').onclick=restoreGrowthDates;box.querySelector('.petsetup').onclick=setup;box.querySelector('.petretry').onclick=()=>{if(confirm('重複して届く可能性があります。再送しますか？'))sendMail(true)};if(full)sendMail()};home();
 })();
 
   
