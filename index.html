@@ -17,6 +17,24 @@
 .petbox .creature-name{font-size:clamp(18px,3vw,25px);font-weight:800;color:#253e58;margin:5px}
 .petbox .pet-stage{min-height:160px}
 .petbox .petbook{display:block;margin:12px auto}
+
+/* A single winding board, one square per completed day. */
+.pet-roadmap .growth-board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:13px 16px;max-width:630px;margin:10px auto 4px;padding:4px 2px 8px}
+.pet-roadmap .growth-square{position:relative;min-width:0;min-height:60px;box-sizing:border-box;border:2px solid #bdcbd3;background:#f4f7f9;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 1px;line-height:1.15;color:#455b6b;font-weight:700}
+.pet-roadmap .growth-square.passed{background:#e0f4e8;border-color:#8abf98;color:#23603f}
+.pet-roadmap .growth-square.milestone{border-color:#ce9c5a;background:#fff1dc;color:#85552b}
+.pet-roadmap .growth-square.passed.milestone{background:#dcf2e5;border-color:#8abf98;color:#23603f}
+.pet-roadmap .growth-square.current{background:#ffdc80;border:3px solid #c06a0b;color:#66370b;box-shadow:0 0 0 2px #fff7db,0 3px 7px #b8752d33}
+.pet-roadmap .growth-number{font-size:clamp(19px,3.1vw,26px);font-weight:900;font-variant-numeric:tabular-nums}
+.pet-roadmap .growth-unit{font-size:clamp(9px,1.35vw,12px);font-weight:700;margin-left:2px}
+.pet-roadmap .growth-label{font-size:clamp(10px,1.65vw,15px);line-height:1.1;word-break:normal;text-align:center}
+.pet-roadmap .growth-status{font-size:clamp(9px,1.5vw,13px);font-weight:900;line-height:1.15}
+.pet-roadmap .growth-arrow{position:absolute;color:#658496;font-size:18px;font-weight:900;line-height:1;pointer-events:none;z-index:1}
+.pet-roadmap .growth-arrow.right{right:-17px;top:50%;transform:translateY(-50%)}
+.pet-roadmap .growth-arrow.left{left:-17px;top:50%;transform:translateY(-50%)}
+.pet-roadmap .growth-arrow.down{bottom:-17px;left:50%;transform:translateX(-50%)}
+.pet-roadmap .growth-distance{font-size:clamp(15px,2.3vw,20px);font-weight:850;color:#3b6175;margin:7px 0 2px}
+@media(max-width:420px){.pet-roadmap .growth-board{gap:12px 11px}.pet-roadmap .growth-square{min-height:61px;border-radius:7px}.pet-roadmap .growth-arrow{font-size:13px}.pet-roadmap .growth-arrow.right{right:-12px}.pet-roadmap .growth-arrow.left{left:-12px}.pet-roadmap .growth-arrow.down{bottom:-14px}}
 </style>
 <style>
 *{box-sizing:border-box}body{max-width:1280px}
@@ -295,10 +313,16 @@ return '<div class="pet-type '+(owned?'owned':growing?'growing':'unknown')+'" st
 function book(){app.innerHTML='';const back=document.createElement('button');back.textContent='もどる';back.onclick=home;app.append(back);const b=document.createElement('section');b.className='petbox';b.innerHTML='<h2>モンスターずかん '+new Set(pet.book).size+'/8</h2>'+collection(true)+(new Set(pet.book).size===8?'<h2>🏆 8しゅるい ぜんぶ ゲット！</h2>':'<p>つぎは どの モンスターに あえるかな？</p>');app.append(b)}
 
 function growthRoadmap(n,finishedToday){
- const value=finishedToday?14:n;
- const next=finishedToday?'🏆 1ぴき ゲット！':n===13?'きょうの ミッションで さいしゅうしんか！':n<3?'うまれるまで あと '+(3-n)+' にち':n<7?'しんかまで あと '+(7-n)+' にち':'さいしゅうしんかまで あと '+(14-n)+' にち';
- const now=finishedToday?3:n<3?0:n<7?1:2;
- return '<div class="pet-roadmap"><p class="road-next">'+next+'</p><p class="single-progress-label">せいちょう '+value+' / 14</p><div class="single-progress" role="progressbar" aria-label="せいちょう" aria-valuemin="0" aria-valuemax="14" aria-valuenow="'+value+'"><div style="width:'+value/14*100+'%"></div></div><div class="single-road-stages">'+['たまご','3：たんじょう','7：しんか','14：さいしゅうしんか'].map((label,j)=>'<span class="'+(j===now?'current':'')+'">'+label+'</span>').join('')+'</div><p class="road-note">1ぴきずつ そだてるよ！ ぜんぶクリアで 1つ すすむよ。</p></div>';
+ const value=finishedToday?14:Math.max(0,Math.min(14,n));
+ const next=finishedToday?'🏆 1ぴき ゲット！':value===13?'きょうの ミッションで さいしゅうしんか！':value<3?'うまれるまで あと '+(3-value)+' マス':value<7?'しんかまで あと '+(7-value)+' マス':'さいしゅうしんかまで あと '+(14-value)+' マス';
+ const milestones={0:'たまご',3:'たんじょう',7:'しんか',14:'ゴール'};
+ const board=Array.from({length:15},(_,d)=>{
+  const r=Math.floor(d/5),c=r%2===0?d%5:4-d%5;
+  const current=d===value,passed=d<value,stop=Object.prototype.hasOwnProperty.call(milestones,d);
+  const arrow=d===14?'':d===4||d===9?'<span aria-hidden="true" class="growth-arrow down">↓</span>':r%2===0?'<span aria-hidden="true" class="growth-arrow right">→</span>':'<span aria-hidden="true" class="growth-arrow left">←</span>';
+  return '<div class="growth-square '+(stop?'milestone ':'')+(current?'current':passed?'passed':'future')+'" style="grid-row:'+(r+1)+';grid-column:'+(c+1)+'" '+(current?'aria-current="step"':'')+' aria-label="'+(d===0?'スタート':d+'にちめ')+(stop?' '+milestones[d]:'')+(current?' いまここ':passed?' クリア':'')+'"><span class="growth-number">'+(d===0?'0':d)+ '<span class="growth-unit">にち</span></span>'+(stop?'<span class="growth-label">'+(d===0?'スタート・たまご':d===14?'🏆 ゴール':milestones[d])+'</span>':'')+(current?'<span class="growth-status">📍 いまここ</span>':passed?'<span class="growth-status">✓</span>':'')+arrow+'</div>';
+ }).join('');
+ return '<div class="pet-roadmap"><p class="road-next">'+next+'</p><p class="single-progress-label">せいちょう '+value+' / 14</p><div class="growth-board" role="group" aria-label="1にち1マスの せいちょうすごろく">'+board+'</div><p class="growth-distance">'+(value===14?'ゴール！ さいしゅうしんか！':'ゴールまで あと '+(14-value)+' マス')+'</p><p class="road-note">ぜんぶクリアで 1マス すすむよ！ 3にちめに たんじょう、7にちめに しんか、14にちめに さいしゅうしんか。</p></div>';
 }
 function dailyStars(){
  const flags=isY?names.map((_,i)=>!!day.tasks[i]?.done):names.map((_,i)=>done.includes(i));
