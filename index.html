@@ -459,19 +459,96 @@ if(Number.isInteger(resumeTask)&&resumeTask>=0&&resumeTask<names.length&&!taskDo
 (function(){
  const appId="yamato",petKey="morning-pet-v3-大和",mailKey="morning-mail-v3-大和",cache=new Map(),dbName='morning-durable-v1-'+appId, stamp='morning-backup-stamp-'+appId+':';
  let idb=null,storageOK=true;
- function own(k){return k===petKey||k===mailKey||k==='yamato-v1'}
+ function own(k){return k===tokenKey||k===petKey||k===mailKey||k==='yamato-v1'}
  function localGet(k){try{return localStorage.getItem(k)}catch(e){storageOK=false;return null}}
  function localSet(k,v){try{localStorage.setItem(k,v);return true}catch(e){storageOK=false;return false}}
  function backup(k,v,ts){if(!idb||!own(k))return;try{const tx=idb.transaction('records','readwrite');tx.objectStore('records').put({key:k,value:v,ts});tx.onerror=()=>console.warn('backup write failed',tx.error)}catch(e){console.warn('backup write failed',e)}}
+
+ const cloudUrl="https://script.google.com/macros/s/AKfycbzg9KOr7utYdZUyIqC1Vn1GGomkKUkCm84GtfC3Jtl-x_zO8RqFcIqENrUhxYcMqPDZEw/exec",tokenKey='morning-cloud-token-'+appId;
+ let cloudToken='',revision=null,cloudReady=false,cloudBusy=false,cloudDirty=false,cloudTimer=null,cloudMessage='未接続',cloudStarted=false;
+ const dataKey=k=>k===petKey||(appId==='yamato'?k==='yamato-v1':/^haruto-(?:days|(?:errors-)?\d{4}-\d{2}-\d{2}(?:-progress-v1)?)$/.test(k));
+ function parse(v,d=null){try{return JSON.parse(v)??d}catch{return d}}
+ function union(a,b){return [...new Set([...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])])]}
+ function total(p){return Array.isArray(p?.book)&&Number.isInteger(p.count)&&p.count>=0&&p.count<14?p.book.length*14+p.count:-1}
+ function mergePet(a,b){if(total(a)<0)return b;if(total(b)<0)return a;const p=total(a)>total(b)?a:b;return {...p,days:union(a.days,b.days).sort()}}
+ function taskRank(t){return t?.done?100000:Math.max(t?.answers?.length||0,t?.n||0,t?.i||0)}
+ function dayRank(d){return (d?.confirmedComplete?1000000:0)+(d?.tasks||[]).reduce((n,t)=>n+taskRank(t),0)}
+ function mergeDay(a,b){if(!a)return b;if(!b)return a;const newer=dayRank(a)>=dayRank(b)?a:b;
+ const tasks=Array.from({length:Math.max(a.tasks?.length||0,b.tasks?.length||0)},(_,i)=>taskRank(a.tasks?.[i])>=taskRank(b.tasks?.[i])?(a.tasks?.[i]||b.tasks?.[i]||null):b.tasks?.[i]);
+ return {...newer,tasks,confirmedComplete:a.confirmedComplete||b.confirmedComplete||false,confirmedTaskCount:Math.max(a.confirmedTaskCount||0,b.confirmedTaskCount||0)||undefined,active:null}}
+ function mergeDb(a,b,localNew){if(!a)return b;if(!b)return a;const best=localNew?a:b,days={...b.days};for(const [d,v] of Object.entries(a.days||{}))days[d]=mergeDay(v,days[d]);return {...best,days,petCheckpoint:mergePet(a.petCheckpoint,b.petCheckpoint),pet:mergePet(a.pet,b.pet)}}
+ function mergeProgress(a,b,localNew){if(!a)return b;if(!b)return a;const tasks={...(b.tasks||{})};for(const [k,v] of Object.entries(a.tasks||{}))if(!tasks[k]||(v?.i||0)>=(tasks[k]?.i||0))tasks[k]=v;return {...(localNew?a:b),tasks,active:null}}
+ function mergeValue(k,a,b,localNew){
+   if(k===petKey)return mergePet(a,b);
+   if(k==='yamato-v1')return mergeDb(a,b,localNew);
+   if(k==='haruto-days'||/^haruto-\d{4}-\d{2}-\d{2}$/.test(k))return union(a,b);
+   if(k.endsWith('-progress-v1'))return mergeProgress(a,b,localNew);
+   if(k.startsWith('haruto-errors-')){const r={...b};for(const [name,ls] of Object.entries(a||{}))r[name]=union(ls,r[name]);return r}
+   return localNew?a:b;
+ }
+ function snapshot(){
+   const records={};for(const k of window.morningStore.keys()){if(!dataKey(k))continue;const v=window.morningStore.get(k);if(v!=null&&parse(v)!==null)records[k]={value:v,ts:cache.get(k)?.ts||Number(localGet(stamp+k))||0}}
+   return {pet:parse(records[petKey]?.value)||{count:0,days:[],book:[]},records};
+ }
+ function mergeRemote(state){
+   if(!state)return;if(!state.records||typeof state.records!=='object')throw Error('クラウドデータ形式が不明');
+   for(const [k,rec] of Object.entries(state.records)){
+     if(!dataKey(k)||typeof rec?.value!=='string')continue;const b=parse(rec.value);if(b===null)continue;
+     const v=window.morningStore.get(k),a=parse(v),t=cache.get(k)?.ts||Number(localGet(stamp+k))||0;
+     const merged=a===null?b:mergeValue(k,a,b,t>Number(rec.ts||0));
+     if(merged!==null&&merged!==undefined)window.morningStore.set(k,JSON.stringify(merged));
+   }
+   if(appId==='haruto'){for(const k of window.morningStore.keys())if(/^haruto-\d{4}-\d{2}-\d{2}$/.test(k)){const done=parse(window.morningStore.get(k),[]),pk=k+'-progress-v1',p=parse(window.morningStore.get(pk));if(p?.tasks){for(const i of done)delete p.tasks[i];window.morningStore.set(pk,JSON.stringify(p))}}}
+ }
+ function cloudStatus(msg){cloudMessage=msg;const el=document.getElementById('cloud-status');if(el)el.textContent=msg}
+ async function requestCloud(action,params={},token=cloudToken,keepalive=false){
+   const body=new URLSearchParams({child:appId,token,action,...params});
+   const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),12000);
+   try{const res=await fetch(cloudUrl,{method:'POST',body,signal:ctrl.signal,cache:'no-store',credentials:'omit',keepalive:keepalive&&body.toString().length<55000});
+   if(!res.ok)throw Error('HTTP '+res.status);const data=await res.json();if(!data.ok)throw Error(data.error||'通信エラー');return data}
+   finally{clearTimeout(timeout)}
+ }
+ function cloudFailure(e){
+   cloudReady=false;cloudDirty=true;
+   cloudStatus(e.message==='auth'?'接続キーを確認してください':e.message==='conflict'?'別の記録あり：開き直して復元':'クラウド未確認：端末に保存・再接続してください');
+ }
+ async function cloudLoad(){
+   cloudToken=window.morningStore.get(tokenKey)||'';
+   if(!cloudToken){cloudStatus('未接続：おうちの人が設定');return}
+   cloudStatus('クラウドから記録を確認中…');
+   try{const r=await requestCloud('load');mergeRemote(r.state);revision=r.revision;cloudReady=true;cloudDirty=true;cloudStatus('接続済み・保存準備中')}
+   catch(e){cloudFailure(e)}
+ }
+ function queueCloud(){
+   cloudDirty=true;if(!cloudStarted||!cloudReady)return;
+   cloudStatus('保存中…');clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>flushCloud(),180);
+ }
+ async function flushCloud(keepalive=false){
+   if(!cloudReady||cloudBusy||!cloudDirty)return;cloudBusy=true;cloudDirty=false;
+   try{const snap=snapshot(),payload=JSON.stringify(snap);if(payload.length>450000)throw Error('記録が大きすぎます');
+    const r=await requestCloud('save',{revision:String(revision),payload},cloudToken,keepalive);revision=r.revision;
+    cloudStatus(cloudDirty?'保存中…':'☁️ スプレッドシート保存済み '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}));
+   }catch(e){cloudFailure(e)}finally{cloudBusy=false;if(cloudReady&&cloudDirty)queueCloud()}
+ }
+ function installCloudPanel(){
+   const el=document.createElement('div');el.style.cssText='margin:8px auto;padding:8px 12px;max-width:900px;border-radius:12px;background:#eef7ff;color:#184c72;font:14px sans-serif';
+   el.innerHTML='<div id="cloud-status" role="status"></div><details><summary>おうちの人：クラウド保存設定</summary><p>接続設定シートの自分の専用接続キーを入力。キーは公開しないでください。</p><button id="cloud-connect" type="button">接続キーを設定</button> <button id="cloud-retry" type="button">再接続・記録を復元</button></details>';
+   const app=document.getElementById('app');app.before(el);cloudStatus(cloudMessage);
+   el.querySelector('#cloud-connect').onclick=async()=>{const k=prompt('専用接続キーを貼り付けてください');if(!k?.trim())return;cloudStatus('接続を確認中…');
+    try{await requestCloud('load',{},k.trim());window.morningStore.set(tokenKey,k.trim());location.reload()}catch(e){cloudStatus(e.message==='auth'?'接続キーが違います':'接続確認できません。通信を確認してください')}};
+   el.querySelector('#cloud-retry').onclick=()=>location.reload();
+   window.addEventListener('pagehide',()=>{clearTimeout(cloudTimer);flushCloud(true)});
+   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){clearTimeout(cloudTimer);flushCloud(true)}});
+ }
  window.morningStore={
   get(k){if(cache.has(k))return cache.get(k).value;return localGet(k)},
-  set(k,v){v=String(v);const ts=Date.now();cache.set(k,{key:k,value:v,ts});const ok=localSet(k,v);if(own(k)){if(ok)localSet(stamp+k,String(ts));backup(k,v,ts)}if(!ok&&!idb)throw Error('no durable storage')},
+  set(k,v){v=String(v);const changed=this.get(k)!==v;const ts=changed?Date.now():(cache.get(k)?.ts||Number(localGet(stamp+k))||Date.now());cache.set(k,{key:k,value:v,ts});const ok=localSet(k,v);if(own(k)){if(ok)localSet(stamp+k,String(ts));backup(k,v,ts)}if(dataKey(k)&&changed)queueCloud();if(!ok&&!idb)throw Error('no durable storage')},
   keys(){let keys=[...cache.keys()];try{for(let n=0;n<localStorage.length;n++)keys.push(localStorage.key(n))}catch(e){}return [...new Set(keys.filter(Boolean))]},
   status(){return idb&&storageOK?'ブラウザ内の2種類の保存先を使用':idb?'ブラウザ内の予備保存を使用':storageOK?'ブラウザ内に保存':'端末の保存が利用できません'}
  };
  function start(){const src=document.getElementById('morning-source');const run=document.createElement('script');run.textContent=src.textContent;document.body.appendChild(run)}
  let finished=false;
- function finish(){if(finished)return;finished=true;start()}
+ async function finish(){if(finished)return;finished=true;await cloudLoad();installCloudPanel();cloudStarted=true;start();if(cloudReady)queueCloud()}
  const fallback=setTimeout(finish,3000);
  try{
   const r=indexedDB.open(dbName,1);
