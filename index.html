@@ -288,6 +288,16 @@ function recoverConfirmedFirstMonster(){
  write(pk,pet);
 }
 recoverConfirmedFirstMonster();
+// A later parent-confirmed checkpoint. Do not mark today complete or invent answer details.
+function recoverConfirmedProgress(){
+ const now=normalizeGrowthDay(dateNow());
+ if(!now||now<'2026-12-27'||pet.confirmedRecovery20261227)return;
+ pet.days=[...new Set([...historyDays(),'2026-12-26'])].sort();
+ while(growthTotal()<16)growOne();
+ pet.confirmedRecovery20261227=true;
+ write(pk,pet);
+}
+recoverConfirmedProgress();
 reconcileGrowth();
 const style=document.createElement('style');style.textContent=`@keyframes petWiggle{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg) translateY(-5px)}}@keyframes petJump{0%,100%{transform:translateY(0)}50%{transform:translateY(-22px)}}.petmotion{animation:petWiggle 1.3s infinite;display:inline-block;cursor:pointer}.petjump{animation:petJump .5s 3}.petbox{text-align:center;background:linear-gradient(135deg,#fff3c9,#dff5ff);padding:16px;border-radius:20px;margin:12px 0}.petbox button{font-size:18px;margin:6px}.petegg{position:relative;font-size:88px;line-height:1.2}.petcrack{position:absolute;left:50%;top:45%;font-size:34px;color:#79543a;transform:translate(-50%,-50%)}@media(prefers-reduced-motion:reduce){.petmotion,.petjump{animation:none}}
 .pet-stage{margin:10px auto 0;min-height:180px;display:flex;align-items:center;justify-content:center;position:relative;isolation:isolate;padding:8px 0}
