@@ -51,7 +51,19 @@
 .pet-roadmap .linear-step.milestone .linear-day{color:#205e79;font-weight:900}
 .pet-roadmap .linear-current-text{font-weight:800;color:#986007;font-size:clamp(14px,2.4vw,20px);margin:4px 0}
 @media(max-width:420px){.pet-roadmap .linear-growth{gap:2px;padding-left:0;padding-right:0}.pet-roadmap .linear-square{border-radius:3px}.pet-roadmap .linear-milestone{font-size:9px}.pet-roadmap .linear-star{font-size:17px}}
-#field button.retry-correct,.kanji-quiz .grid button.retry-correct,.lesson .choices button.retry-correct{background:#d6f6df!important;border:3px solid #299057!important;color:#1a5936!important}#field button.retry-wrong,.kanji-quiz .grid button.retry-wrong,.lesson .choices button.retry-wrong{background:#ffe8e5!important;border:3px solid #ca6558!important;color:#74342c!important}</style>
+#field button.retry-correct,.kanji-quiz .grid button.retry-correct,.lesson .choices button.retry-correct{background:#d6f6df!important;border:3px solid #299057!important;color:#1a5936!important}#field button.retry-wrong,.kanji-quiz .grid button.retry-wrong,.lesson .choices button.retry-wrong{background:#ffe8e5!important;border:3px solid #ca6558!important;color:#74342c!important}
+.kuku-expression{display:flex;align-items:center;justify-content:center;gap:12px;padding:14px 0;font-size:clamp(28px,6vw,54px);font-weight:850;white-space:nowrap}
+#kuku-value{display:inline-flex;align-items:center;justify-content:center;min-width:2.5ch;padding:4px 12px;min-height:1.4em;border:3px solid #77add4;border-radius:12px;background:#eff8ff;font-variant-numeric:tabular-nums;color:#20354b}
+#kuku-value.kuku-correct{background:#d6f6df;border-color:#299057;color:#1a5936}
+.kuku-pad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-width:640px;margin:0 auto}
+.kuku-pad button{font-size:clamp(26px,5vw,38px);padding:8px 2px;min-height:56px;background:#286c9c;touch-action:manipulation}
+.kuku-actions{display:grid;grid-template-columns:1fr 2fr;gap:8px;max-width:640px;margin:10px auto 0}
+.kuku-actions button{min-height:52px;padding:8px;font-size:clamp(16px,3vw,23px)}
+.kuku-actions .kuku-delete{background:#687c8c}
+.kuku-actions #kuku-submit{background:#23834b}
+.kuku-quiz #feedback{font-size:clamp(18px,3.4vw,26px);margin:8px 0;min-height:1.3em}
+@media(max-height:580px) and (orientation:landscape){.kuku-quiz{padding:10px 18px}.kuku-expression{padding:5px 0}.kuku-pad button{min-height:45px;padding:4px}.kuku-actions{margin-top:6px}.kuku-actions button{min-height:42px;padding:4px}}
+</style>
 <style>
 *{box-sizing:border-box}body{max-width:1280px}
 .kanji-quiz{padding:12px;margin:0}.quiz-top{display:flex;align-items:center;gap:14px}.quiz-top h2{flex:1;margin:4px;font-size:clamp(18px,3vw,30px)}.quiz-top button{font-size:18px;min-height:44px;padding:10px 16px}
@@ -77,30 +89,60 @@ function load(){
  const pool=shuffle(Array.from({length:81},(_,n)=>{const a=Math.floor(n/9)+1,b=n%9+1;return {a,b,k:a+'×'+b}}));
  const isWeak=q=>Object.prototype.hasOwnProperty.call(db.weakKuku,q.k);
  const selected=[...pool.filter(isWeak),...pool.filter(q=>!isWeak(q))].slice(0,5);
- return shuffle(selected).map(({a,b,k})=>{
-  const product=a*b,near=[a*(b-1),a*(b+1),(a-1)*b,(a+1)*b,product-1,product+1,product-2,product+2];
-  const wrong=shuffle([...new Set(near.filter(x=>x>=1&&x<=81&&x!==product))]);
-  const fallback=shuffle(Array.from({length:81},(_,i)=>i+1).filter(x=>x!==product&&!wrong.includes(x)));const choices=[product,...[...wrong,...fallback].slice(0,3)];
-  return {k,w:a+' × '+b+' ＝ ?',r:String(product),side:'r',opts:shuffle(choices.map(String)),kind:'kuku'};
- });
+ return shuffle(selected).map(({a,b,k})=>({k,w:a+' × '+b+' ＝ ?',r:String(a*b),side:'r',kind:'kuku'}));
 }
-let shown;function quiz(i){clearTimeout(timer);answering=false;let t=day.tasks[i],n=t.answers.length;if(n===t.q.length){t.done=true;t.end??=Date.now();save();home();return}let q=t.q[n];shown=Date.now();app.innerHTML=`<section class="kanji-quiz"><div class="quiz-top"><button onclick="home()">もどる</button><h2>${names[i]}　${n+1}/${t.q.length}</h2></div><progress value="${n}" max="${t.q.length}"></progress><div class="question">${q[q.side==='r'?'w':'r']}</div><div class="grid">${q.opts.map((o,j)=>`<button onclick="answer(${i},${j})">${o}</button>`).join('')}</div><div class="quiz-bottom"><h2 id="feedback" aria-live="polite"></h2></div></section>`;if(t.retry?.at===n)showKanjiRetry(i)}
+let shown,kukuValue='';function quiz(i){clearTimeout(timer);answering=false;let t=day.tasks[i],n=t.answers.length;if(n===t.q.length){t.done=true;t.end??=Date.now();save();home();return}let q=t.q[n];shown=Date.now();if(i===4){showKuku(t,q,n);return}app.innerHTML=`<section class="kanji-quiz"><div class="quiz-top"><button onclick="home()">もどる</button><h2>${names[i]}　${n+1}/${t.q.length}</h2></div><progress value="${n}" max="${t.q.length}"></progress><div class="question">${q[q.side==='r'?'w':'r']}</div><div class="grid">${q.opts.map((o,j)=>`<button onclick="answer(${i},${j})">${o}</button>`).join('')}</div><div class="quiz-bottom"><h2 id="feedback" aria-live="polite"></h2></div></section>`;if(t.retry?.at===n)showKanjiRetry(i)}
 function showKanjiRetry(i){
  const t=day.tasks[i],q=t.q[t.answers.length],r=t.retry;
  if(!q||r?.at!==t.answers.length)return;
  document.querySelectorAll('.kanji-quiz .grid button').forEach((b,k)=>{b.classList.remove('good','bad','retry-correct','retry-wrong');if(q.opts[k]===q[q.side])b.classList.add('retry-correct');else if(r.wrong.includes(k))b.classList.add('retry-wrong')});
  document.querySelector('#feedback').textContent='もういちど！ みどりの こたえを タップしよう';
 }
+
+function showKuku(t,q,n){
+ kukuValue='';
+ app.innerHTML=`<section class="kanji-quiz kuku-quiz"><div class="quiz-top"><button onclick="home()">もどる</button><h2>九九（くく）　${n+1}/${t.q.length}</h2></div><progress value="${n}" max="${t.q.length}"></progress><div class="kuku-expression"><span>${q.w.slice(0,-1).trim()}</span><output id="kuku-value" aria-label="こたえ" aria-live="polite">＿</output></div><div class="kuku-pad" aria-label="数字ボタン">${Array.from({length:10},(_,j)=>`<button onclick="kukuDigit(${j})">${j}</button>`).join('')}</div><div class="kuku-actions"><button class="kuku-delete" onclick="kukuDelete()">⌫ けす</button><button id="kuku-submit" onclick="kukuSubmit()" disabled>こたえる</button></div><div class="quiz-bottom"><h2 id="feedback" aria-live="polite"></h2></div></section>`;
+ if(t.retry?.at===n)showKukuRetry(q);
+}
+function updateKukuValue(){
+ document.querySelector('#kuku-value').textContent=kukuValue||'＿';
+ document.querySelector('#kuku-submit').disabled=!kukuValue;
+}
+function kukuDigit(d){
+ if(answering||day.active!==4||!Number.isInteger(d)||d<0||d>9)return;
+ if(kukuValue==='0')kukuValue='';
+ if(kukuValue.length<2){kukuValue+=String(d);updateKukuValue()}
+}
+function kukuDelete(){
+ if(answering||day.active!==4)return;
+ kukuValue=kukuValue.slice(0,-1);updateKukuValue();
+}
+function showKukuRetry(q){
+ document.querySelector('#feedback').textContent='もういちど！ '+q.r+' を いれよう';
+}
+function kukuSubmit(){
+ if(answering||day.active!==4||!kukuValue)return;
+ const t=day.tasks[4],n=t?.answers.length,q=t?.q?.[n];
+ if(!q)return;
+ if(kukuValue!==q.r){
+  if(t.retry?.at!==n)t.retry={at:n,wrong:[],count:0};
+  t.retry.count++;db.weakKuku[q.k]=0;kukuValue='';save();updateKukuValue();showKukuRetry(q);return;
+ }
+ finishCorrect(4,t,q,n);
+}
 function answer(i,j){
- if(answering||day.active!==i)return;
+ if(i===4||answering||day.active!==i)return;
  const t=day.tasks[i],n=t?.answers.length,q=t?.q?.[n];
  if(!q||!Number.isInteger(j)||j<0||j>=q.opts.length)return;
  const correct=q.opts[j]===q[q.side];
  if(!correct){
   if(t.retry?.at!==n)t.retry={at:n,wrong:[],count:0};
   if(!t.retry.wrong.includes(j))t.retry.wrong.push(j);
-  t.retry.count++;if(i===4)db.weakKuku[q.k]=0;else db.weak[q.k]=1;save();showKanjiRetry(i);return;
+  t.retry.count++;db.weak[q.k]=1;save();showKanjiRetry(i);return;
  }
+ finishCorrect(i,t,q,n);
+}
+function finishCorrect(i,t,q,n){
  answering=true;
  const misses=t.retry?.at===n?t.retry.count:0;
  t.answers.push({k:q.k,w:q.w,ok:misses===0,solved:true,attempts:misses+1,ms:Date.now()-shown});
@@ -108,7 +150,8 @@ function answer(i,j){
  if(i===4){if(!misses&&Object.prototype.hasOwnProperty.call(db.weakKuku,q.k)){db.weakKuku[q.k]++;if(db.weakKuku[q.k]>=4)delete db.weakKuku[q.k]}}else if(!misses&&db.weak[q.k]){db.weak[q.k]++;if(db.weak[q.k]>=4)delete db.weak[q.k]}
  if(t.answers.length===t.q.length){t.done=true;t.end=Date.now()}
  save();
- document.querySelectorAll('.kanji-quiz .grid button').forEach((b,k)=>{b.disabled=true;b.classList.remove('retry-correct','retry-wrong','good','bad');if(q.opts[k]===q[q.side])b.classList.add('good')});
+ if(i===4){document.querySelectorAll('.kuku-quiz .kuku-pad button,.kuku-quiz .kuku-actions button').forEach(b=>b.disabled=true);document.querySelector('#kuku-value').classList.add('kuku-correct')}
+ else document.querySelectorAll('.kanji-quiz .grid button').forEach((b,k)=>{b.disabled=true;b.classList.remove('retry-correct','retry-wrong','good','bad');if(q.opts[k]===q[q.side])b.classList.add('good')});
  document.querySelector('#feedback').textContent='🌸 せいかい！';
  timer=setTimeout(()=>{if(day.active===i)quiz(i)},230);
 }
